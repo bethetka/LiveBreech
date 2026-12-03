@@ -1,43 +1,42 @@
-# Cannon To Sable (NeoForge 1.21.1)
+# Cannon To Sable (LiveBreech) — NeoForge 1.21.1
 
-Патч-аддон для **Create Big Cannons** (NeoForge 1.21.1) + **Sable** (с опциональной поддержкой **CBC Neo Warfare**), который переводит собранные пушки с Create Contraption (`PitchOrientedContraptionEntity`) на физические **Sable SubLevel**.
+A Mixin patch addon for **Create Big Cannons** (NeoForge 1.21.1) and **Sable** (with optional **CBC Neo Warfare** support) that converts assembled cannons from Create Contraption entities (`PitchOrientedContraptionEntity`) into physical **Sable SubLevels**.
 
-## Возможности
+## Features
 
-1. **Все пушки — физические Sable SubLevel**:
-   - **Big Cannons** (`createbigcannons`)
-   - **Autocannons** (`createbigcannons`)
-   - **Medium Cannons** (`cbcmodernwarfare` / CBC Neo Warfare, опционально)
-   - Поддерживаются лафеты: `CannonMountBlockEntity`, `FixedCannonMountBlockEntity` и `CompactCannonMountBlockEntity` (из CBC Neo Warfare).
-   - Пушка удерживается на оси лафета через `GenericConstraintHandle` (6 степеней свободы, отключены коллизии с корпусом/лафетом) и точно синхронизируется по yaw/pitch на каждом physics substep (работает как на статичной земле, так и на подвижных кораблях/танках Sable).
-2. **Перезарядка Big Cannons без расфизичивания**:
-   - Поскольку блоки Big Cannon остаются реальными блоками в мире (в плоте Sable SubLevel), работают:
-     - **Ram Rod** и **Worm** (`useOn` напрямую по блокам SubLevel);
-     - **Cannon Loader** / поршни Create;
-     - **Quick-Firing Breech** (открытие/закрытие, выброс гильзы и дыма, ручная загрузка снарядов, загрузка Mechanical Arm);
-     - **Sliding Breech** и **Screw Breech** (открытие/закрытие кинетикой Create прямо на SubLevel, прямая ручная загрузка снарядов в открытый ствол/казённик, защита от выстрела при открытом затворе);
-     - **Drop Mortar** (заброс мин в собранный миномёт).
-3. **Выбивание ствола другой пушки**:
-   - Так как собранная пушка — реальный Sable SubLevel, снаряды (`AbstractCannonProjectile`, в т.ч. Big Cannon, Autocannon и Medium Cannon) и взрывы проходят стандартный `Level.clip` по блокам SubLevel, пробивают броню и разрушают блоки ствола.
-   - При попадании в ствол:
-     - Разрушенные блоки удаляются прямо из SubLevel, а отсечённая передняя часть ствола отделяется Sable (`SubLevelHeatMapManager`) в падающий физический обломок.
-     - Оставшийся укороченный ствол продолжает стрелять с учётом оставшейся длины (меньше скорость / выше разброс).
-     - Если выбит опорный блок на цапфах (`plotAnchor`), лафет автоматически отпускает ограничение и пушка физически падает.
-   - При собственном выстреле снаряд на 2 тика игнорирует SubLevel своей пушки (`ClipContextExtension.sable$setIgnoredSubLevel`), поэтому никогда не задевает собственный дульный срез.
+1. **All Cannons as Physical Sable SubLevels**
+   - Supports **Big Cannons** (`createbigcannons`), **Autocannons** (`createbigcannons`), and **Medium Cannons** (`cbcmodernwarfare` / CBC Neo Warfare, optional).
+   - Supports **Cannon Mount** (`CannonMountBlockEntity`), **Fixed Cannon Mount** (`FixedCannonMountBlockEntity`), and **Compact Cannon Mount** (`CompactCannonMountBlockEntity` from CBC Neo Warfare).
+   - Anchors the cannon SubLevel to the mount pivot using a 6-DOF `GenericConstraintHandle` (with mount/hull contacts disabled) and sub-step pose pinning — preventing gravity sag while working seamlessly on both static ground and moving Sable ships/vehicles.
 
-## Зависимости (Minecraft 1.21.1, NeoForge)
+2. **Live Reloading for Big Cannons (Without Disassembling)**
+   - Because Big Cannon blocks remain live blocks & block entities inside the Sable SubLevel, reloading works while assembled:
+     - **Ram Rod** and **Worm** work directly on the SubLevel blocks.
+     - **Cannon Loader** and Create pistons/mechanical loaders work natively on the live barrel blocks.
+     - **Quick-Firing Breech** supports opening/closing, shell/casing ejection, breech smoke, handloading, and Mechanical Arm automation.
+     - **Sliding Breech** and **Screw Breech** can be operated with Create kinetics directly on the SubLevel, accept handloaded munitions into open ends, and safely prevent firing while open.
+     - **Drop Mortar** accepts mortar rounds while assembled.
+   - Autocannon and Medium Cannon assembled reloading (magazines, breech loading, item handlers, and Mechanical Arms) is fully preserved.
+
+3. **Physical Barrel Destruction & Knockout**
+   - Because assembled cannons are live Sable SubLevels, cannon projectiles (`AbstractCannonProjectile` — Big, Auto, and Medium) and explosions naturally raycast against (`Level.clip`) and destroy barrel blocks.
+   - Destroying a barrel block mid-barrel splits the severed front section into a falling physics debris SubLevel via Sable (`SubLevelHeatMapManager`), while the remaining shortened barrel continues firing with reduced length.
+   - Destroying the pivot/trunnion block (`plotAnchor`) detaches the constraint so the knocked-out cannon physically falls off the mount.
+   - Fired projectiles ignore their own cannon SubLevel for the first 2 ticks (`ClipContextExtension.sable$setIgnoredSubLevel`) to prevent self-hits at the muzzle.
+
+## Requirements (Minecraft 1.21.1, NeoForge)
 
 - **NeoForge** `21.1.228+`
 - **Create** `6.0.7 – 6.0.x`
 - **Ritchie's Projectile Library** `2.1.2+`
 - **Create Big Cannons** `5.11.6+`
 - **Sable** `2.0.0+`
-- **CBC Neo Warfare** (`cbcmodernwarfare`, опционально — для Medium Cannons и Compact Cannon Mount)
+- **CBC Neo Warfare** (`cbcmodernwarfare`, optional — for Medium Cannons and Compact Cannon Mount)
 
-## Сборка
+## Building
 
 ```bash
 ./gradlew build
 ```
 
-Готовый JAR: `build/libs/cannontosable-1.0.0+mc.1.21.1-neoforge.jar`
+Built JAR: `build/libs/cannontosable-0.1.0+mc.1.21.1-neoforge.jar`
