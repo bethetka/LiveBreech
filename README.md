@@ -1,4 +1,4 @@
-# LiveBreech
+# livebreech
 
 <p align="center">
   <img src="brand/livebreech.png" width="96" style="border-radius: 100%"/>
