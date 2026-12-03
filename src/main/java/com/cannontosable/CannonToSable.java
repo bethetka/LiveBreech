@@ -2,6 +2,7 @@ package com.cannontosable;
 
 import com.cannontosable.cannon.SableCannonPhysicsController;
 import com.cannontosable.cannon.SableCannonRegistry;
+import com.cannontosable.registry.CTSModEntities;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
@@ -16,6 +17,7 @@ public class CannonToSable {
     public static final String CBC_NEO_WARFARE_MOD_ID = "cbcmodernwarfare";
 
     public CannonToSable(IEventBus modBus) {
+        CTSModEntities.register(modBus);
         IEventBus forgeBus = NeoForge.EVENT_BUS;
         forgeBus.addListener(SableCannonPhysicsController::onPrePhysicsTick);
         forgeBus.addListener(SableCannonPhysicsController::onPostPhysicsTick);

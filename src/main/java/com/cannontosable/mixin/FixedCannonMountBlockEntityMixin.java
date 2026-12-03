@@ -237,6 +237,7 @@ public abstract class FixedCannonMountBlockEntityMixin extends SmartBlockEntity 
                 if (this.cts$sableCannon != null && this.cts$sableCannon.getSubLevelId().equals(loaded.getSubLevelId())) {
                     loaded.setConstraint(this.cts$sableCannon.getConstraint());
                     loaded.setParentSubLevelId(this.cts$sableCannon.getParentSubLevelId());
+                    loaded.setSeatEntityUuid(this.cts$sableCannon.getSeatEntityUuid());
                 } else if (this.cts$sableCannon != null) {
                     this.cts$sableCannon.releaseConstraint();
                 }

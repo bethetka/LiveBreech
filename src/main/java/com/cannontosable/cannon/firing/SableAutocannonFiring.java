@@ -2,21 +2,35 @@ package com.cannontosable.cannon.firing;
 
 import com.cannontosable.cannon.SableCannonAttachment;
 import com.cannontosable.cannon.SableCannonMount;
+import com.cannontosable.cannon.SableCannonRegistry;
+import com.cannontosable.entity.SableAutocannonSeatEntity;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import rbasamoyai.createbigcannons.CreateBigCannons;
+import rbasamoyai.createbigcannons.cannon_control.ControlPitchContraption;
+import rbasamoyai.createbigcannons.cannon_control.fixed_cannon_mount.FixedCannonMountBlockEntity;
 import rbasamoyai.createbigcannons.cannons.ItemCannonBehavior;
 import rbasamoyai.createbigcannons.cannons.autocannon.AutocannonBlock;
 import rbasamoyai.createbigcannons.cannons.autocannon.IAutocannonBlockEntity;
@@ -57,24 +71,195 @@ public final class SableAutocannonFiring {
         att.setAutocannonFirePower(firePower);
         BlockPos breechPos = att.getPlotBreechPos();
         if (level.getBlockEntity(breechPos) instanceof AbstractAutocannonBreechBlockEntity breech) {
-            breech.setFireRate(firePower);
-            att.setDisplayAutocannonRpm(breech.getActualFireRate());
-            breech.notifyUpdate();
+            if (!att.isHandleAutocannon() || firePower > 0) {
+                breech.setFireRate(firePower);
+                att.setDisplayAutocannonRpm(breech.getActualFireRate());
+                breech.notifyUpdate();
+            }
         }
     }
 
     public static void tick(ServerLevel level, SableCannonMount mount, SableCannonAttachment att, ServerSubLevel subLevel) {
         BlockPos breechPos = att.getPlotBreechPos();
+        BlockState breechState = level.getBlockState(breechPos);
         if (!(level.getBlockEntity(breechPos) instanceof AbstractAutocannonBreechBlockEntity breech)) {
+            att.discardSeat(level);
             return;
         }
+
+        boolean isHandle = breechState.hasProperty(AutocannonBreechBlock.HANDLE)
+                && breechState.getValue(AutocannonBreechBlock.HANDLE);
+        if (isHandle != att.isHandleAutocannon()) {
+            att.setHandleAutocannon(isHandle);
+            if (!isHandle) {
+                att.discardSeat(level);
+            }
+            mount.cts$syncToClients();
+        }
+
         int rpm = breech.getActualFireRate();
         if (rpm != att.getDisplayAutocannonRpm()) {
             att.setDisplayAutocannonRpm(rpm);
         }
+
+        if (isHandle) {
+            tickManualControl(level, mount, att, subLevel, breech);
+            return;
+        }
+
         if (breech.canFire()) {
             fireShot(level, mount, att, subLevel, breech);
         }
+    }
+
+    private static void tickManualControl(
+            ServerLevel level,
+            SableCannonMount mount,
+            SableCannonAttachment att,
+            ServerSubLevel subLevel,
+            AbstractAutocannonBreechBlockEntity breech
+    ) {
+        UUID seatId = att.getSeatEntityUuid();
+        if (seatId == null) {
+            return;
+        }
+        Entity entity = level.getEntity(seatId);
+        if (!(entity instanceof SableAutocannonSeatEntity seat) || !seat.isAlive()) {
+            att.setSeatEntityUuid(null);
+            return;
+        }
+
+        LivingEntity controller = seat.getControllingPassenger();
+        if (!(controller instanceof Player player)) {
+            return;
+        }
+
+        // Aim cannon from controlling player (unless mounted on FixedCannonMount)
+        if (!(mount.cts$asBlockEntity() instanceof FixedCannonMountBlockEntity)) {
+            float maxDepress = mount.cts$getMaxDepression();
+            float maxElevate = mount.cts$getMaxElevation();
+
+            BlockPos assemblyPos = mount.cts$getAssemblyPos();
+            SubLevel parent = Sable.HELPER.getContaining(level, assemblyPos);
+            boolean onParentShip = parent != null && !parent.isRemoved()
+                    && !parent.getUniqueId().equals(subLevel.getUniqueId());
+
+            float desiredYaw;
+            float desiredPitch;
+            if (onParentShip) {
+                Vec3 worldLook = player.getLookAngle();
+                Vec3 localLook = parent.logicalPose().transformNormalInverse(worldLook).normalize();
+                desiredYaw = (float) Math.toDegrees(Math.atan2(-localLook.x, localLook.z));
+                desiredPitch = (float) Math.toDegrees(Math.asin(Mth.clamp(localLook.y, -1.0, 1.0)));
+            } else {
+                Direction dir = att.getInitialOrientation();
+                desiredYaw = dir.getAxis().isHorizontal()
+                        ? Mth.wrapDegrees(player.getYRot())
+                        : Mth.wrapDegrees(player.getYRot() + 180.0f);
+                desiredPitch = -player.getXRot();
+            }
+
+            desiredPitch = Mth.clamp(desiredPitch, -maxDepress, maxElevate);
+            mount.cts$setTargetYaw(desiredYaw);
+            mount.cts$setTargetPitch(desiredPitch);
+            player.setYBodyRot(player.getYRot());
+        }
+
+        // Display fire rate HUD message just like vanilla CBC handle autocannons
+        String key = "";
+        ControlPitchContraption controllerBlock = mount.cts$asController();
+        if (controllerBlock != null) {
+            ResourceLocation loc = controllerBlock.getTypeId();
+            if (loc != null) {
+                key = "." + loc.getNamespace() + "." + loc.getPath();
+            }
+        }
+        player.displayClientMessage(Component.translatable(
+                "block." + CreateBigCannons.MOD_ID + ".cannon_carriage.hotbar.fireRate" + key,
+                breech.getActualFireRate()), true);
+    }
+
+    public static boolean tryMountPlayer(ServerLevel level, BlockPos plotBreechPos, Player player) {
+        SubLevel rawSub = Sable.HELPER.getContaining(level, plotBreechPos);
+        if (!(rawSub instanceof ServerSubLevel subLevel) || subLevel.isRemoved()) {
+            return false;
+        }
+        SableCannonMount mount = SableCannonRegistry.findBySubLevel(level, subLevel.getUniqueId());
+        if (mount == null || mount.cts$getSableCannon() == null) {
+            return false;
+        }
+        SableCannonAttachment att = mount.cts$getSableCannon();
+        if (!att.getPlotBreechPos().equals(plotBreechPos)) {
+            return false;
+        }
+        BlockState breechState = level.getBlockState(plotBreechPos);
+        if (!(breechState.getBlock() instanceof AutocannonBreechBlock)
+                || !breechState.getValue(AutocannonBreechBlock.HANDLE)) {
+            return false;
+        }
+
+        // Ensure sensible default fire rate when manually operated without redstone
+        if (level.getBlockEntity(plotBreechPos) instanceof AbstractAutocannonBreechBlockEntity breech
+                && breech.getFireRate() <= 0) {
+            breech.setFireRate(7);
+            att.setDisplayAutocannonRpm(breech.getActualFireRate());
+            breech.notifyUpdate();
+        }
+
+        att.setHandleAutocannon(true);
+
+        SableAutocannonSeatEntity seat = null;
+        if (att.getSeatEntityUuid() != null && level.getEntity(att.getSeatEntityUuid()) instanceof SableAutocannonSeatEntity existing && existing.isAlive()) {
+            if (!existing.getPassengers().isEmpty()) {
+                return false; // Already occupied
+            }
+            seat = existing;
+        }
+
+        if (seat == null) {
+            seat = SableAutocannonSeatEntity.create(level, mount, att, subLevel);
+            level.addFreshEntity(seat);
+            att.setSeatEntityUuid(seat.getUUID());
+        } else {
+            seat.configure(mount, att);
+        }
+
+        // Align player look direction to cannon's current aim
+        Vec3 localForward = new Vec3(att.getInitialOrientation().step());
+        Vec3 worldForward = att.localDirToWorld(subLevel, localForward);
+        float initYaw = (float) Math.toDegrees(Math.atan2(-worldForward.x, worldForward.z));
+        float initPitch = (float) -Math.toDegrees(Math.asin(Mth.clamp(worldForward.y, -1.0, 1.0)));
+        player.setYRot(initYaw);
+        player.setXRot(initPitch);
+        player.yRotO = initYaw;
+        player.xRotO = initPitch;
+
+        return player.startRiding(seat, true);
+    }
+
+    public static void tryManualFire(ServerLevel level, SableCannonMount mount, SableCannonAttachment att, ServerSubLevel subLevel) {
+        BlockPos breechPos = att.getPlotBreechPos();
+        if (!(level.getBlockEntity(breechPos) instanceof AbstractAutocannonBreechBlockEntity breech)) {
+            return;
+        }
+        if (breech.getFireRate() <= 0) {
+            breech.setFireRate(7);
+            att.setDisplayAutocannonRpm(breech.getActualFireRate());
+        }
+        if (breech.canFire()) {
+            fireShot(level, mount, att, subLevel, breech);
+        }
+    }
+
+    public static void adjustManualFireRate(ServerLevel level, SableCannonAttachment att, int delta) {
+        BlockPos breechPos = att.getPlotBreechPos();
+        if (!(level.getBlockEntity(breechPos) instanceof AbstractAutocannonBreechBlockEntity breech)) {
+            return;
+        }
+        int next = Mth.clamp(breech.getFireRate() + delta, 1, 15);
+        breech.setFireRate(next);
+        att.setDisplayAutocannonRpm(breech.getActualFireRate());
+        breech.notifyUpdate();
     }
 
     public static void fireShot(
@@ -218,8 +403,15 @@ public final class SableAutocannonFiring {
         recoilMagnitude *= CBCConfigs.server().cannons.autocannonRecoilScale.getF();
         SableCannonFiringUtil.applyParentRecoil(level, mount, vec1, recoilMagnitude);
 
+        // Skip sending muzzle plume particles directly into the manual gunner's face
+        Entity seatEntity = att.getSeatEntityUuid() != null ? level.getEntity(att.getSeatEntityUuid()) : null;
+        Entity controllingPassenger = seatEntity != null ? seatEntity.getControllingPassenger() : null;
+
         Vec3 particleVel = vec1.scale(1.25);
         for (ServerPlayer player : level.players()) {
+            if (player == controllingPassenger) {
+                continue;
+            }
             level.sendParticles(player, new AutocannonPlumeParticleData(1f), true, spawnPos.x, spawnPos.y, spawnPos.z, 0, particleVel.x, particleVel.y, particleVel.z, 1.0f);
         }
 

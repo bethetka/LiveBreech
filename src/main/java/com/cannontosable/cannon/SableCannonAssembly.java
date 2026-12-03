@@ -3,12 +3,14 @@ package com.cannontosable.cannon;
 import com.cannontosable.CannonToSable;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.content.contraptions.AssemblyException;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
@@ -70,6 +73,20 @@ public class SableCannonAssembly {
                 || SableMediumCannonBridge.isMediumCannonBlock(block);
     }
 
+    public static boolean isCannonSubLevel(ServerLevel level, @Nullable SubLevel subLevel) {
+        if (subLevel == null) {
+            return false;
+        }
+        if (SableCannonRegistry.findBySubLevel(level, subLevel.getUniqueId()) != null) {
+            return true;
+        }
+        if (subLevel instanceof ServerSubLevel serverSub) {
+            CompoundTag userData = serverSub.getUserDataTag();
+            return userData != null && userData.getBoolean("CannonToSable");
+        }
+        return false;
+    }
+
     /**
      * Attempts to assemble the cannon at mount.cts$getAssemblyPos() into a Sable ServerSubLevel.
      *
@@ -77,9 +94,22 @@ public class SableCannonAssembly {
      *         false if the block is NOT one of our supported cannon types (allowing vanilla CBC fallback).
      */
     public static boolean tryAssemble(ServerLevel level, SableCannonMount mount) throws AssemblyException {
+        if (mount.cts$hasSableCannon()) {
+            return true;
+        }
+
+        BlockPos mountPos = mount.cts$asBlockEntity().getBlockPos();
         BlockPos assemblyPos = mount.cts$getAssemblyPos();
         if (level.isOutsideBuildHeight(assemblyPos)) {
             throw CannonMountBlockEntity.cannonBlockOutsideOfWorld(assemblyPos);
+        }
+
+        // Prevent nested / double assembly: never allow a mount placed on an already-assembled cannon SubLevel
+        // (e.g. a Compact Cannon Mount attached to an assembled cannon on a Cannon Mount) to rip blocks out of it.
+        SubLevel mountContainingSub = Sable.HELPER.getContaining(level, mountPos);
+        SubLevel targetContainingSub = Sable.HELPER.getContaining(level, assemblyPos);
+        if (isCannonSubLevel(level, mountContainingSub) || isCannonSubLevel(level, targetContainingSub)) {
+            throw new AssemblyException(Component.literal("Cannot assemble a cannon mount on an already assembled cannon"));
         }
 
         BlockState startState = level.getBlockState(assemblyPos);
@@ -143,6 +173,12 @@ public class SableCannonAssembly {
                 collected.dropMortar()
         );
         attachment.setDisplayMaxSafeCharges(collected.maxSafeCharges());
+        if (collected.kind() == SableCannonKind.AUTOCANNON) {
+            BlockState plotBreechState = level.getBlockState(plotStartPos);
+            boolean isHandle = plotBreechState.hasProperty(AutocannonBreechBlock.HANDLE)
+                    && plotBreechState.getValue(AutocannonBreechBlock.HANDLE);
+            attachment.setHandleAutocannon(isHandle);
+        }
 
         mount.cts$setSableCannon(attachment);
         mount.cts$setRunningState(true);
@@ -169,6 +205,7 @@ public class SableCannonAssembly {
             return;
         }
 
+        att.discardSeat(level);
         att.releaseConstraint();
         SableCannonRegistry.unregister(level, att.getSubLevelId());
 
@@ -192,6 +229,10 @@ public class SableCannonAssembly {
                         for (int z = plotBounds.minZ(); z <= plotBounds.maxZ(); z++) {
                             BlockPos p = new BlockPos(x, y, z);
                             if (!level.getBlockState(p).isAir()) {
+                                // Safety: if a nested cannon mount somehow exists inside this plot, disassemble it first
+                                if (level.getBlockEntity(p) instanceof SableCannonMount nested && nested != mount && nested.cts$hasSableCannon()) {
+                                    disassemble(level, nested);
+                                }
                                 plotBlocks.add(p);
                             }
                         }

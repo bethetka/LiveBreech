@@ -209,6 +209,7 @@ public class SableCannonPhysicsController {
      * (e.g. shot off by enemy fire), allowing surviving blocks to fall freely as a dynamic Sable physics object.
      */
     public static void detachDestroyedCannon(ServerLevel level, SableCannonMount mount, SableCannonAttachment att) {
+        att.discardSeat(level);
         att.releaseConstraint();
         SableCannonRegistry.unregister(level, att.getSubLevelId());
         mount.cts$onCannonLost();

@@ -6,20 +6,31 @@
   "plugin": "com.cannontosable.mixin.CannonToSableMixinPlugin",
   "mixins": [
     "AbstractCannonProjectileMixin",
+    "AutocannonBreechBlockMixin",
     "BigCannonBaseBlockMixin",
+    "CannonLoadingContraptionMixin",
     "CannonMountBlockEntityMixin",
     "CannonMountPointMixin",
+    "ContraptionColliderMixin",
+    "ContraptionRemixMixin",
     "FixedCannonMountBlockEntityMixin",
     "QuickfiringBreechBlockEntityMixin",
     "QuickfiringBreechBlockMixin",
+    "RamRodItemMixin",
     "ScrewBreechBlockMixin",
+    "ServerboundFiringActionPacketMixin",
+    "ServerboundSetFireRatePacketMixin",
     "SlidingBreechBlockMixin",
     "compat.CompactCannonMountBlockEntityMixin",
     "compat.CompactCannonMountPointMixin",
     "compat.MediumcannonBreechBlockEntityMixin",
     "compat.MediumcannonBreechBlockMixin"
   ],
-  "client": [],
+  "client": [
+    "client.CBCClientCommonMixin",
+    "client.EntityClientMixin",
+    "client.LocalPlayerAccessor"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
