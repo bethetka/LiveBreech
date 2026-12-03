@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.cannontosable.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "com.cannontosable.mixin.CannonToSableMixinPlugin",
+  "mixins": [
+    "AbstractCannonProjectileMixin",
+    "BigCannonBaseBlockMixin",
+    "CannonMountBlockEntityMixin",
+    "CannonMountPointMixin",
+    "FixedCannonMountBlockEntityMixin",
+    "QuickfiringBreechBlockEntityMixin",
+    "QuickfiringBreechBlockMixin",
+    "ScrewBreechBlockMixin",
+    "SlidingBreechBlockMixin",
+    "compat.CompactCannonMountBlockEntityMixin",
+    "compat.CompactCannonMountPointMixin",
+    "compat.MediumcannonBreechBlockEntityMixin",
+    "compat.MediumcannonBreechBlockMixin"
+  ],
+  "client": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
