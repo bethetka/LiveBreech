@@ -1,4 +1,4 @@
-# Cannon To Sable (LiveBreech) — NeoForge 1.21.1
+# livebreech — NeoForge 1.21.1
 
 A Mixin patch addon for **Create Big Cannons** (NeoForge 1.21.1) and **Sable** (with optional **CBC Neo Warfare** support) that converts assembled cannons from Create Contraption entities (`PitchOrientedContraptionEntity`) into physical **Sable SubLevels**.
 
@@ -7,7 +7,7 @@ A Mixin patch addon for **Create Big Cannons** (NeoForge 1.21.1) and **Sable** (
 1. **All Cannons as Physical Sable SubLevels**
    - Supports **Big Cannons** (`createbigcannons`), **Autocannons** (`createbigcannons`), and **Medium Cannons** (`cbcmodernwarfare` / CBC Neo Warfare, optional).
    - Supports **Cannon Mount** (`CannonMountBlockEntity`), **Fixed Cannon Mount** (`FixedCannonMountBlockEntity`), and **Compact Cannon Mount** (`CompactCannonMountBlockEntity` from CBC Neo Warfare).
-   - Anchors the cannon SubLevel to the mount pivot using a 6-DOF `GenericConstraintHandle` (with mount/hull contacts disabled) and sub-step pose pinning — preventing gravity sag while working seamlessly on both static ground and moving Sable ships/vehicles.
+   - Anchors the cannon SubLevel to the mount pivot using a 6-DOF `GenericConstraintHandle` (with mount/hull contacts disabled) and sub-step pose pinning — preventing gravity sag while working seamlessly on both static ground and moving Sable ships/vehicles, and cleanly re-attaching after world reloads.
    - Prevents nested/double assembly when a secondary mount (such as a Compact Cannon Mount) is placed onto an already-assembled cannon SubLevel.
 
 2. **Live Reloading for Big Cannons (Without Disassembling) — Including Cross-World & Cross-SubLevel Loading**
@@ -43,4 +43,4 @@ A Mixin patch addon for **Create Big Cannons** (NeoForge 1.21.1) and **Sable** (
 ./gradlew build
 ```
 
-Built JAR: `build/libs/cannontosable-0.2.0+mc.1.21.1-neoforge.jar`
+Built JAR: `build/libs/livebreech-0.3.0+mc.1.21.1-neoforge.jar`

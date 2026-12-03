@@ -1,0 +1,37 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.bethetka.livebreech.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "net.bethetka.livebreech.mixin.LiveBreechMixinPlugin",
+  "mixins": [
+    "AbstractCannonProjectileMixin",
+    "AutocannonBreechBlockMixin",
+    "BigCannonBaseBlockMixin",
+    "CannonLoadingContraptionMixin",
+    "CannonMountBlockEntityMixin",
+    "CannonMountPointMixin",
+    "ContraptionColliderMixin",
+    "ContraptionRemixMixin",
+    "FixedCannonMountBlockEntityMixin",
+    "QuickfiringBreechBlockEntityMixin",
+    "QuickfiringBreechBlockMixin",
+    "RamRodItemMixin",
+    "ScrewBreechBlockMixin",
+    "ServerboundFiringActionPacketMixin",
+    "ServerboundSetFireRatePacketMixin",
+    "SlidingBreechBlockMixin",
+    "compat.CompactCannonMountBlockEntityMixin",
+    "compat.CompactCannonMountPointMixin",
+    "compat.MediumcannonBreechBlockEntityMixin",
+    "compat.MediumcannonBreechBlockMixin"
+  ],
+  "client": [
+    "client.CBCClientCommonMixin",
+    "client.EntityClientMixin",
+    "client.LocalPlayerAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
