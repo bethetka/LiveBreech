@@ -1,4 +1,8 @@
-# livebreech — NeoForge 1.21.1
+# livebreech
+
+> CBC Addon: Cannons are Sable Sublevels not Create Contraptions
+
+[![AI:X EXECUTE](https://img.shields.io/badge/AI-EXECUTE-grey?style=flat&logoSize=auto&labelColor=13171f)](https://0rwx.com)
 
 A Mixin patch addon for **Create Big Cannons** (NeoForge 1.21.1) and **Sable** (with optional **CBC Neo Warfare** support) that converts assembled cannons from Create Contraption entities (`PitchOrientedContraptionEntity`) into physical **Sable SubLevels**.
 
