@@ -38,8 +38,9 @@ public class SableCannonAttachment {
     private final float weightForStress;
     @Nullable
     private final ResourceLocation materialId;
-    private final boolean hasWeldedPenalty;
+    private boolean hasWeldedPenalty;
     private boolean dropMortar;
+    private boolean handleAutocannon;
 
     private boolean hasFired;
     private int mortarDelay;
@@ -50,11 +51,13 @@ public class SableCannonAttachment {
     private int displayMaxSafeCharges;
     private int displayAutocannonRpm;
 
-    // Server-only transient physics state
+    // Server-only transient physics & seat state
     @Nullable
     private GenericConstraintHandle constraint;
     @Nullable
     private UUID parentSubLevelId;
+    @Nullable
+    private UUID seatEntityUuid;
     private int missingTicks;
 
     public SableCannonAttachment(
@@ -131,6 +134,38 @@ public class SableCannonAttachment {
 
     public void setDropMortar(boolean dropMortar) {
         this.dropMortar = dropMortar;
+    }
+
+    public boolean isHandleAutocannon() {
+        return this.kind == SableCannonKind.AUTOCANNON && this.handleAutocannon;
+    }
+
+    public void setHandleAutocannon(boolean handleAutocannon) {
+        this.handleAutocannon = handleAutocannon;
+    }
+
+    public float getRotationCoefficient() {
+        return this.weightForStress > 0.0f ? Math.max(1.0f / this.weightForStress, 0.1f) : 0.1f;
+    }
+
+    @Nullable
+    public UUID getSeatEntityUuid() {
+        return this.seatEntityUuid;
+    }
+
+    public void setSeatEntityUuid(@Nullable UUID seatEntityUuid) {
+        this.seatEntityUuid = seatEntityUuid;
+    }
+
+    public void discardSeat(ServerLevel level) {
+        if (this.seatEntityUuid != null) {
+            net.minecraft.world.entity.Entity e = level.getEntity(this.seatEntityUuid);
+            if (e != null) {
+                e.ejectPassengers();
+                e.discard();
+            }
+            this.seatEntityUuid = null;
+        }
     }
 
     public boolean hasFired() {
@@ -315,7 +350,7 @@ public class SableCannonAttachment {
     public ICannonContraptionType getCannonContraptionType() {
         return switch (this.kind) {
             case BIG_CANNON -> this.dropMortar ? CBCCannonContraptionTypes.DROP_MORTAR : CBCCannonContraptionTypes.BIG_CANNON;
-            case AUTOCANNON -> CBCCannonContraptionTypes.AUTOCANNON;
+            case AUTOCANNON -> this.handleAutocannon ? CBCCannonContraptionTypes.HANDLE_AUTOCANNON : CBCCannonContraptionTypes.AUTOCANNON;
             case MEDIUM_CANNON -> SableMediumCannonBridge.getMediumCannonTypeOrFallback();
         };
     }
@@ -337,6 +372,9 @@ public class SableCannonAttachment {
         }
         if (this.dropMortar) {
             tag.putBoolean("DropMortar", true);
+        }
+        if (this.handleAutocannon) {
+            tag.putBoolean("HandleAutocannon", true);
         }
         if (this.hasFired) {
             tag.putBoolean("HasFired", true);
@@ -378,6 +416,7 @@ public class SableCannonAttachment {
         boolean dropMortar = tag.getBoolean("DropMortar");
 
         SableCannonAttachment att = new SableCannonAttachment(id, kind, dir, anchor, start, blockCount, weight, matId, welded, dropMortar);
+        att.handleAutocannon = tag.getBoolean("HandleAutocannon");
         att.hasFired = tag.getBoolean("HasFired");
         att.mortarDelay = Math.max(0, tag.getInt("MortarDelay"));
         if (tag.contains("CachedMortarRound")) {

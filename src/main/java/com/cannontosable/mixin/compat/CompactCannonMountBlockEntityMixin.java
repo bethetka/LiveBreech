@@ -196,19 +196,21 @@ public abstract class CompactCannonMountBlockEntityMixin extends KineticBlockEnt
             this.clientPitchDiff *= 0.5f;
         }
 
-        Direction dir = this.cts$sableCannon.getInitialOrientation();
-        boolean flag1 = (dir.getAxisDirection() == Direction.AxisDirection.POSITIVE) == (dir.getAxis() == Direction.Axis.X);
-        float sgn = flag1 ? 1.0f : -1.0f;
+        if (!this.cts$sableCannon.isHandleAutocannon()) {
+            Direction dir = this.cts$sableCannon.getInitialOrientation();
+            boolean flag1 = (dir.getAxisDirection() == Direction.AxisDirection.POSITIVE) == (dir.getAxis() == Direction.Axis.X);
+            float sgn = flag1 ? 1.0f : -1.0f;
 
-        float pitchSpeed = this.getAngularSpeed(this.pitchInterface.getSpeed(), this.clientPitchDiff * sgn);
-        double pitchAngleLimit = this.pitchInterface.getSequencedAngleLimit();
-        if (pitchAngleLimit >= 0) {
-            pitchSpeed = (float) Mth.clamp(pitchSpeed, -pitchAngleLimit, pitchAngleLimit);
-            this.pitchInterface.setSequencedAngleLimit(Math.max(0, pitchAngleLimit - Math.abs(pitchSpeed)));
+            float pitchSpeed = this.getAngularSpeed(this.pitchInterface.getSpeed(), this.clientPitchDiff * sgn);
+            double pitchAngleLimit = this.pitchInterface.getSequencedAngleLimit();
+            if (pitchAngleLimit >= 0) {
+                pitchSpeed = (float) Mth.clamp(pitchSpeed, -pitchAngleLimit, pitchAngleLimit);
+                this.pitchInterface.setSequencedAngleLimit(Math.max(0, pitchAngleLimit - Math.abs(pitchSpeed)));
+            }
+
+            float newPitch = this.cannonPitch + pitchSpeed * sgn;
+            this.cannonPitch = Mth.clamp(newPitch % 360.0f, -this.cts$getMaxDepression(), this.cts$getMaxElevation());
         }
-
-        float newPitch = this.cannonPitch + pitchSpeed * sgn;
-        this.cannonPitch = Mth.clamp(newPitch % 360.0f, -this.cts$getMaxDepression(), this.cts$getMaxElevation());
 
         if (this.level instanceof ServerLevel serverLevel) {
             SableCannonRuntime.tickMount(serverLevel, this);
@@ -248,6 +250,10 @@ public abstract class CompactCannonMountBlockEntityMixin extends KineticBlockEnt
 
         if (this.isVirtual()) {
             cir.setReturnValue(Mth.lerp(partialTicks + 0.5f, this.prevPitch, this.cannonPitch) * downSgn);
+            return;
+        }
+        if (this.cts$sableCannon.isHandleAutocannon()) {
+            cir.setReturnValue(Mth.lerp(partialTicks, this.prevPitch, this.cannonPitch) * downSgn);
             return;
         }
         if (!this.running) {
@@ -315,6 +321,7 @@ public abstract class CompactCannonMountBlockEntityMixin extends KineticBlockEnt
                 if (this.cts$sableCannon != null && this.cts$sableCannon.getSubLevelId().equals(loaded.getSubLevelId())) {
                     loaded.setConstraint(this.cts$sableCannon.getConstraint());
                     loaded.setParentSubLevelId(this.cts$sableCannon.getParentSubLevelId());
+                    loaded.setSeatEntityUuid(this.cts$sableCannon.getSeatEntityUuid());
                 } else if (this.cts$sableCannon != null) {
                     this.cts$sableCannon.releaseConstraint();
                 }

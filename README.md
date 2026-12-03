@@ -12,17 +12,21 @@ A Mixin patch addon for **Create Big Cannons** (NeoForge 1.21.1) and **Sable** (
    - Supports **Big Cannons** (`createbigcannons`), **Autocannons** (`createbigcannons`), and **Medium Cannons** (`cbcmodernwarfare` / CBC Neo Warfare, optional).
    - Supports **Cannon Mount** (`CannonMountBlockEntity`), **Fixed Cannon Mount** (`FixedCannonMountBlockEntity`), and **Compact Cannon Mount** (`CompactCannonMountBlockEntity` from CBC Neo Warfare).
    - Anchors the cannon SubLevel to the mount pivot using a 6-DOF `GenericConstraintHandle` (with mount/hull contacts disabled) and sub-step pose pinning — preventing gravity sag while working seamlessly on both static ground and moving Sable ships/vehicles.
+   - Prevents nested/double assembly when a secondary mount (such as a Compact Cannon Mount) is placed onto an already-assembled cannon SubLevel.
 
-2. **Live Reloading for Big Cannons (Without Disassembling)**
+2. **Live Reloading for Big Cannons (Without Disassembling) — Including Cross-World & Cross-SubLevel Loading**
    - Because Big Cannon blocks remain live blocks & block entities inside the Sable SubLevel, reloading works while assembled:
-     - **Ram Rod** and **Worm** work directly on the SubLevel blocks.
-     - **Cannon Loader** and Create pistons/mechanical loaders work natively on the live barrel blocks.
+     - **World → Cannon SubLevel** and **Parent SubLevel → Child Cannon SubLevel** mechanical loading: a **Cannon Loader** (or Create piston) placed in the World or on a parent ship SubLevel can push munitions, Ram Heads, and Extension Poles directly into an aligned child cannon SubLevel — and retract poles/heads or extract shells with a Worm Head back out across the SubLevel boundary!
+     - **Ram Rod** and **Worm** work directly on SubLevel blocks and across World/Parent-SubLevel ↔ Child-Cannon-SubLevel boundaries.
      - **Quick-Firing Breech** supports opening/closing, shell/casing ejection, breech smoke, handloading, and Mechanical Arm automation.
      - **Sliding Breech** and **Screw Breech** can be operated with Create kinetics directly on the SubLevel, accept handloaded munitions into open ends, and safely prevent firing while open.
      - **Drop Mortar** accepts mortar rounds while assembled.
-   - Autocannon and Medium Cannon assembled reloading (magazines, breech loading, item handlers, and Mechanical Arms) is fully preserved.
 
-3. **Physical Barrel Destruction & Knockout**
+3. **Manual Handle Autocannon Control**
+   - Right-clicking an assembled Autocannon Breech with `HANDLE = true` mounts the player directly onto the physical Sable autocannon.
+   - Supports weighted mouse aiming (both on static ground and on moving Sable ships/vehicles), left-click firing, right-click 2x zoom, and mouse-wheel fire-rate adjustment.
+
+4. **Physical Barrel Destruction & Knockout**
    - Because assembled cannons are live Sable SubLevels, cannon projectiles (`AbstractCannonProjectile` — Big, Auto, and Medium) and explosions naturally raycast against (`Level.clip`) and destroy barrel blocks.
    - Destroying a barrel block mid-barrel splits the severed front section into a falling physics debris SubLevel via Sable (`SubLevelHeatMapManager`), while the remaining shortened barrel continues firing with reduced length.
    - Destroying the pivot/trunnion block (`plotAnchor`) detaches the constraint so the knocked-out cannon physically falls off the mount.
@@ -43,4 +47,4 @@ A Mixin patch addon for **Create Big Cannons** (NeoForge 1.21.1) and **Sable** (
 ./gradlew build
 ```
 
-Built JAR: `build/libs/cannontosable-0.1.0+mc.1.21.1-neoforge.jar`
+Built JAR: `build/libs/cannontosable-0.2.0+mc.1.21.1-neoforge.jar`
