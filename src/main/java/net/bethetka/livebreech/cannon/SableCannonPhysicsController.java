@@ -14,7 +14,11 @@ import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import net.bethetka.livebreech.LiveBreech;
@@ -202,11 +206,40 @@ public class SableCannonPhysicsController {
         }
     }
 
+    private static int computeNestingDepth(ServerLevel level, SableCannonMount mount) {
+        int depth = 0;
+        SableCannonMount current = mount;
+        while (depth < 16) {
+            BlockPos pos = current.lb$asBlockEntity().getBlockPos();
+            SubLevel containing = Sable.HELPER.getContaining(level, pos);
+            if (containing == null) {
+                break;
+            }
+            SableCannonMount parentMount = SableCannonRegistry.findBySubLevel(level, containing.getUniqueId());
+            if (parentMount == null || parentMount == current) {
+                break;
+            }
+            depth++;
+            current = parentMount;
+        }
+        return depth;
+    }
+
+    private static Collection<SableCannonMount> getSortedActiveMounts(ServerLevel level) {
+        Collection<SableCannonMount> mounts = SableCannonRegistry.getActiveMounts(level);
+        if (mounts.size() <= 1) {
+            return mounts;
+        }
+        List<SableCannonMount> sorted = new ArrayList<>(mounts);
+        sorted.sort(Comparator.comparingInt(m -> computeNestingDepth(level, m)));
+        return sorted;
+    }
+
     public static void onPrePhysicsTick(ForgeSablePrePhysicsTickEvent event) {
         SubLevelPhysicsSystem physicsSystem = event.getPhysicsSystem();
         ServerLevel level = physicsSystem.getLevel();
         relinkLoadedCannons(level, physicsSystem);
-        for (SableCannonMount mount : SableCannonRegistry.getActiveMounts(level)) {
+        for (SableCannonMount mount : getSortedActiveMounts(level)) {
             BlockEntity be = mount.lb$asBlockEntity();
             if (be.isRemoved()) {
                 continue;
@@ -231,7 +264,7 @@ public class SableCannonPhysicsController {
     public static void onPostPhysicsTick(ForgeSablePostPhysicsTickEvent event) {
         SubLevelPhysicsSystem physicsSystem = event.getPhysicsSystem();
         ServerLevel level = physicsSystem.getLevel();
-        for (SableCannonMount mount : SableCannonRegistry.getActiveMounts(level)) {
+        for (SableCannonMount mount : getSortedActiveMounts(level)) {
             BlockEntity be = mount.lb$asBlockEntity();
             if (be.isRemoved()) {
                 continue;
