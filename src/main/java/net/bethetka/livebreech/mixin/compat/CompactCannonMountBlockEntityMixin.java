@@ -314,7 +314,7 @@ public abstract class CompactCannonMountBlockEntityMixin extends KineticBlockEnt
         }
     }
 
-    @Inject(method = "read", at = @At("TAIL"))
+    @Inject(method = "read", at = @At("RETURN"))
     private void lb$readSableCannon(CompoundTag tag, HolderLookup.Provider registry, boolean clientPacket, CallbackInfo ci) {
         if (tag.contains(SableCannonAttachment.NBT_KEY)) {
             SableCannonAttachment loaded = SableCannonAttachment.read(tag.getCompound(SableCannonAttachment.NBT_KEY), registry);

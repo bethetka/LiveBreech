@@ -167,7 +167,7 @@ public class SableCannonPhysicsController {
      * Re-links cannon SubLevels loaded from disk to their mounts immediately before Rapier physics steps,
      * even if the mount BlockEntity has not ticked yet after world reload.
      */
-    private static void relinkLoadedCannons(ServerLevel level) {
+    private static void relinkLoadedCannons(ServerLevel level, SubLevelPhysicsSystem physicsSystem) {
         SubLevelContainer container = SubLevelContainer.getContainer(level);
         if (!(container instanceof ServerSubLevelContainer serverContainer)) {
             return;
@@ -177,22 +177,35 @@ public class SableCannonPhysicsController {
                 continue;
             }
             CompoundTag userData = sub.getUserDataTag();
-            if (userData != null && userData.getBoolean(SableCannonAttachment.NBT_KEY) && userData.contains("MountPos")) {
-                BlockPos mountPos = BlockPos.of(userData.getLong("MountPos"));
-                if (level.isLoaded(mountPos) && level.getBlockEntity(mountPos) instanceof SableCannonMount mount) {
-                    SableCannonAttachment att = mount.lb$getSableCannon();
-                    if (att != null && sub.getUniqueId().equals(att.getSubLevelId())) {
-                        SableCannonRegistry.register(level, sub.getUniqueId(), mount);
-                    }
+            if (userData == null || !userData.getBoolean(SableCannonAttachment.NBT_KEY)
+                    || userData.getBoolean("Detached") || !userData.contains("MountPos")) {
+                continue;
+            }
+            BlockPos mountPos = BlockPos.of(userData.getLong("MountPos"));
+            if (!level.isLoaded(mountPos)) {
+                // Mount chunk is still loading: freeze velocity so the cannon doesn't fall before re-linking
+                physicsSystem.getPipeline().resetVelocity(sub);
+                sub.latestLinearVelocity.zero();
+                sub.latestAngularVelocity.zero();
+                continue;
+            }
+            if (level.getBlockEntity(mountPos) instanceof SableCannonMount mount) {
+                SableCannonAttachment att = mount.lb$getSableCannon();
+                if (att != null && sub.getUniqueId().equals(att.getSubLevelId())) {
+                    SableCannonRegistry.register(level, sub.getUniqueId(), mount);
+                    continue;
                 }
             }
+            // Mount is loaded but no longer holds this cannon (e.g. broken or detached)
+            userData.putBoolean("Detached", true);
+            sub.setUserDataTag(userData);
         }
     }
 
     public static void onPrePhysicsTick(ForgeSablePrePhysicsTickEvent event) {
         SubLevelPhysicsSystem physicsSystem = event.getPhysicsSystem();
         ServerLevel level = physicsSystem.getLevel();
-        relinkLoadedCannons(level);
+        relinkLoadedCannons(level, physicsSystem);
         for (SableCannonMount mount : SableCannonRegistry.getActiveMounts(level)) {
             BlockEntity be = mount.lb$asBlockEntity();
             if (be.isRemoved()) {
@@ -244,6 +257,14 @@ public class SableCannonPhysicsController {
      * (e.g. shot off by enemy fire), allowing surviving blocks to fall freely as a dynamic Sable physics object.
      */
     public static void detachDestroyedCannon(ServerLevel level, SableCannonMount mount, SableCannonAttachment att) {
+        ServerSubLevel sub = att.resolveServerSubLevel(level);
+        if (sub != null) {
+            CompoundTag userData = sub.getUserDataTag();
+            if (userData != null && userData.getBoolean(SableCannonAttachment.NBT_KEY)) {
+                userData.putBoolean("Detached", true);
+                sub.setUserDataTag(userData);
+            }
+        }
         att.discardSeat(level);
         att.releaseConstraint();
         SableCannonRegistry.unregister(level, att.getSubLevelId());

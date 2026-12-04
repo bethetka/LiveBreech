@@ -82,7 +82,7 @@ public class SableCannonAssembly {
         }
         if (subLevel instanceof ServerSubLevel serverSub) {
             CompoundTag userData = serverSub.getUserDataTag();
-            return userData != null && userData.getBoolean(SableCannonAttachment.NBT_KEY);
+            return userData != null && userData.getBoolean(SableCannonAttachment.NBT_KEY) && !userData.getBoolean("Detached");
         }
         return false;
     }
