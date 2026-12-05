@@ -1,6 +1,8 @@
 package net.bethetka.livebreech.cannon.loading;
 
+import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
+import dev.ryanhcode.sable.api.sublevel.KinematicContraption;
 import javax.annotation.Nullable;
 import net.createmod.catnip.nbt.NBTProcessors;
 import net.minecraft.core.BlockPos;
@@ -24,6 +26,8 @@ import java.util.List;
 import rbasamoyai.createbigcannons.cannon_loading.CBCModifiedContraptionRegistry;
 import rbasamoyai.createbigcannons.cannon_loading.CanLoadBigCannon;
 import rbasamoyai.createbigcannons.cannon_loading.CannonLoadingContraption;
+import rbasamoyai.createbigcannons.cannon_loading.RamHeadBlock;
+import rbasamoyai.createbigcannons.cannon_loading.WormHeadBlock;
 import rbasamoyai.createbigcannons.cannons.big_cannons.BigCannonBlock;
 import rbasamoyai.createbigcannons.cannons.big_cannons.IBigCannonBlockEntity;
 import rbasamoyai.createbigcannons.cannons.big_cannons.cannon_end.BigCannonEnd;
@@ -40,6 +44,36 @@ import rbasamoyai.createbigcannons.munitions.big_cannon.BigCannonMunitionBlock;
 public final class CrossLevelCannonLoading {
 
     private CrossLevelCannonLoading() {
+    }
+
+    /**
+     * Disables Rapier voxel collisions for Create Big Cannons loading contraptions
+     * ({@link CannonLoadingContraption} and pistons/gantries/pulleys carrying munitions or ram/worm heads).
+     * Without this, when a Cannon Loader is mounted on the same physics SubLevel as the Cannon Mount
+     * (rather than on the cannon SubLevel itself), Sable uploads its ram head, shells, and powder charges
+     * as solid Rapier kinematic colliders that collide directly with the cannon SubLevel and push it around.
+     */
+    public static boolean shouldContraptionCollideInRapier(KinematicContraption kinematic, boolean originalShouldCollide) {
+        if (!originalShouldCollide) {
+            return false;
+        }
+        if (kinematic instanceof AbstractContraptionEntity entity) {
+            Contraption contraption = entity.getContraption();
+            if (contraption instanceof CannonLoadingContraption) {
+                return false;
+            }
+            if (contraption != null && CBCModifiedContraptionRegistry.canLoadBigCannon(contraption)) {
+                for (StructureBlockInfo info : contraption.getBlocks().values()) {
+                    Block block = info.state().getBlock();
+                    if (block instanceof BigCannonMunitionBlock
+                            || block instanceof RamHeadBlock
+                            || block instanceof WormHeadBlock) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     @Nullable

@@ -86,6 +86,41 @@ public class SableCannonAttachment {
         this.dropMortar = dropMortar;
     }
 
+    /**
+     * Creates a migrated copy pointing to a new SubLevel / plot coordinates / orientation
+     * (e.g. when a cannon SubLevel is merged into another SubLevel via slime glue or split off),
+     * preserving all persistent & runtime cannon state while clearing the old physics constraint.
+     */
+    public SableCannonAttachment withMigratedSubLevel(
+            UUID newSubLevelId,
+            Direction newInitialOrientation,
+            BlockPos newPlotAnchor,
+            BlockPos newPlotStartPos
+    ) {
+        SableCannonAttachment copy = new SableCannonAttachment(
+                newSubLevelId,
+                this.kind,
+                newInitialOrientation,
+                newPlotAnchor,
+                newPlotStartPos,
+                this.initialBlockCount,
+                this.weightForStress,
+                this.materialId,
+                this.hasWeldedPenalty,
+                this.dropMortar
+        );
+        copy.handleAutocannon = this.handleAutocannon;
+        copy.hasFired = this.hasFired;
+        copy.mortarDelay = this.mortarDelay;
+        copy.cachedMortarRound = this.cachedMortarRound.copy();
+        copy.autocannonFirePower = this.autocannonFirePower;
+        copy.displayMaxSafeCharges = this.displayMaxSafeCharges;
+        copy.displayAutocannonRpm = this.displayAutocannonRpm;
+        copy.parentSubLevelId = this.parentSubLevelId;
+        copy.seatEntityUuid = this.seatEntityUuid;
+        return copy;
+    }
+
     public UUID getSubLevelId() {
         return this.subLevelId;
     }

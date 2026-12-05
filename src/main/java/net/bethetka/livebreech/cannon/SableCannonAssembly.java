@@ -14,9 +14,12 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -150,6 +153,219 @@ public class SableCannonAssembly {
             newMount.lb$syncToClients();
         } else {
             SableCannonRegistry.unregister(originLevel, subLevelId);
+        }
+    }
+
+    public record MovedCannonEntry(
+            SableCannonMount mount,
+            SableCannonAttachment oldAttachment,
+            @Nullable ServerSubLevel originSubLevel,
+            BlockPos newPlotAnchor,
+            BlockPos newPlotStartPos
+    ) {
+    }
+
+    public record MovedSubLevelContext(
+            List<BlockPos> movedNewPositions,
+            List<BlockPos> movedMountNewPositions,
+            List<MovedCannonEntry> movedCannons
+    ) {
+    }
+
+    public static float rotateYaw(float yaw, Rotation rotation) {
+        return switch (rotation) {
+            case CLOCKWISE_90 -> (yaw + 90.0f) % 360.0f;
+            case CLOCKWISE_180 -> (yaw + 180.0f) % 360.0f;
+            case COUNTERCLOCKWISE_90 -> (yaw - 90.0f) % 360.0f;
+            case NONE -> yaw;
+        };
+    }
+
+    private static boolean isAncestorOrSelf(ServerLevel level, SableCannonMount mount, ServerSubLevel candidateSub) {
+        UUID targetId = candidateSub.getUniqueId();
+        BlockPos curPos = mount.lb$asBlockEntity().getBlockPos();
+        for (int depth = 0; depth < 16; depth++) {
+            SubLevel containing = Sable.HELPER.getContaining(level, curPos);
+            if (containing == null) {
+                return false;
+            }
+            if (containing.getUniqueId().equals(targetId)) {
+                return true;
+            }
+            SableCannonMount parentMount = SableCannonRegistry.findBySubLevel(level, containing.getUniqueId());
+            if (parentMount == null || parentMount == mount) {
+                return false;
+            }
+            curPos = parentMount.lb$asBlockEntity().getBlockPos();
+        }
+        return false;
+    }
+
+    /**
+     * Captures active cannon SubLevels and rotated mounts before {@link SubLevelAssemblyHelper#moveBlocks}
+     * executes (used for slime-merging SubLevels in Create: Simulated, SubLevel splitting, and rotated transfers).
+     */
+    public static MovedSubLevelContext captureBeforeBlocksMoved(
+            ServerLevel originLevel,
+            SubLevelAssemblyHelper.AssemblyTransform transform,
+            Iterable<BlockPos> blocks
+    ) {
+        List<BlockPos> movedNewPositions = new ArrayList<>();
+        List<BlockPos> movedMountNewPositions = new ArrayList<>();
+        Map<UUID, MovedCannonEntry> movedCannonsById = new LinkedHashMap<>();
+        Set<UUID> checkedOriginSubIds = new HashSet<>();
+        Map<UUID, SableCannonMount> activeOriginCannons = new HashMap<>();
+        boolean hasRotation = transform.getRotation() != Rotation.NONE;
+
+        for (BlockPos oldPos : blocks) {
+            BlockPos newPos = transform.apply(oldPos);
+            movedNewPositions.add(newPos);
+
+            if (hasRotation && originLevel.getBlockEntity(oldPos) instanceof SableCannonMount m && m.lb$hasSableCannon()) {
+                movedMountNewPositions.add(newPos);
+            }
+
+            SubLevel originSub = Sable.HELPER.getContaining(originLevel, oldPos);
+            if (originSub != null) {
+                UUID originId = originSub.getUniqueId();
+                if (checkedOriginSubIds.add(originId)) {
+                    SableCannonMount owner = SableCannonRegistry.findBySubLevel(originLevel, originId);
+                    if (owner != null && owner.lb$getSableCannon() != null) {
+                        activeOriginCannons.put(originId, owner);
+                    }
+                }
+                SableCannonMount owner = activeOriginCannons.get(originId);
+                if (owner != null && !movedCannonsById.containsKey(originId)) {
+                    SableCannonAttachment att = owner.lb$getSableCannon();
+                    if (att != null && oldPos.equals(att.getPlotAnchor())) {
+                        movedCannonsById.put(originId, new MovedCannonEntry(
+                                owner,
+                                att,
+                                originSub instanceof ServerSubLevel s ? s : null,
+                                newPos,
+                                transform.apply(att.getPlotStartPos())
+                        ));
+                    }
+                }
+            }
+        }
+
+        return new MovedSubLevelContext(
+                movedNewPositions,
+                movedMountNewPositions,
+                new ArrayList<>(movedCannonsById.values())
+        );
+    }
+
+    /**
+     * Finalizes heatmap connectivity for merged SubLevels, adjusts yaw on rotated mounts, and seamlessly
+     * migrates cannon ownership when a cannon SubLevel's anchor is moved into another SubLevel (e.g. via slime glue or split).
+     */
+    public static void handleAfterBlocksMoved(
+            ServerLevel originLevel,
+            SubLevelAssemblyHelper.AssemblyTransform transform,
+            MovedSubLevelContext ctx
+    ) {
+        ServerLevel resultingLevel = transform.getLevel();
+
+        // 1. Repair SubLevelHeatMapManager connectivity on every destination SubLevel so merged blocks never falsely split off
+        if (!ctx.movedNewPositions().isEmpty()) {
+            Map<UUID, ServerSubLevel> destSubLevels = new LinkedHashMap<>();
+            Map<UUID, List<BlockPos>> positionsByDest = new HashMap<>();
+            for (BlockPos newPos : ctx.movedNewPositions()) {
+                SubLevel dest = Sable.HELPER.getContaining(resultingLevel, newPos);
+                if (dest instanceof ServerSubLevel destServerSub && !destServerSub.isRemoved()) {
+                    UUID id = destServerSub.getUniqueId();
+                    destSubLevels.putIfAbsent(id, destServerSub);
+                    positionsByDest.computeIfAbsent(id, k -> new ArrayList<>()).add(newPos);
+                }
+            }
+            for (Map.Entry<UUID, ServerSubLevel> entry : destSubLevels.entrySet()) {
+                ServerSubLevel destServerSub = entry.getValue();
+                if (destServerSub.getHeatMapManager() instanceof HeatMapMergeHelper mergeHelper) {
+                    mergeHelper.lb$onBlocksMergedIntoSubLevel(positionsByDest.get(entry.getKey()));
+                }
+            }
+        }
+
+        // 2. Adjust target yaw on any CannonMount moved with a 90/180/270 degree rotation
+        Rotation rotation = transform.getRotation();
+        if (rotation != Rotation.NONE && !ctx.movedMountNewPositions().isEmpty()) {
+            for (BlockPos newMountPos : ctx.movedMountNewPositions()) {
+                if (resultingLevel.getBlockEntity(newMountPos) instanceof SableCannonMount newMount && newMount.lb$hasSableCannon()) {
+                    newMount.lb$setTargetYaw(rotateYaw(newMount.lb$getTargetYaw(), rotation));
+                    newMount.lb$syncToClients();
+                }
+            }
+        }
+
+        // 3. Migrate any active cannon whose plotAnchor was moved into another SubLevel (e.g. Create: Simulated MergingGlue or split)
+        for (MovedCannonEntry entry : ctx.movedCannons()) {
+            SableCannonMount mount = entry.mount();
+            SableCannonAttachment oldAtt = entry.oldAttachment();
+            if (mount.lb$asBlockEntity().isRemoved() || mount.lb$getSableCannon() != oldAtt) {
+                continue;
+            }
+
+            SubLevel destRaw = Sable.HELPER.getContaining(resultingLevel, entry.newPlotAnchor());
+            if (!(destRaw instanceof ServerSubLevel destSub) || destSub.isRemoved()) {
+                continue;
+            }
+
+            if (isAncestorOrSelf(resultingLevel, mount, destSub)) {
+                SableCannonPhysicsController.detachDestroyedCannon(resultingLevel, mount, oldAtt);
+                continue;
+            }
+
+            SableCannonMount existingOwner = SableCannonRegistry.findBySubLevel(resultingLevel, destSub.getUniqueId());
+            if (existingOwner != null && existingOwner != mount) {
+                SableCannonPhysicsController.detachDestroyedCannon(resultingLevel, mount, oldAtt);
+                continue;
+            }
+
+            // Mark the previous SubLevel detached if it still exists (e.g. a broken-off armor piece after split)
+            if (entry.originSubLevel() != null && !entry.originSubLevel().isRemoved()
+                    && !entry.originSubLevel().getUniqueId().equals(destSub.getUniqueId())) {
+                CompoundTag oldUserData = entry.originSubLevel().getUserDataTag();
+                if (oldUserData != null && oldUserData.getBoolean(SableCannonAttachment.NBT_KEY)) {
+                    oldUserData.putBoolean("Detached", true);
+                    entry.originSubLevel().setUserDataTag(oldUserData);
+                }
+            }
+
+            Direction newOrientation = rotation.rotate(oldAtt.getInitialOrientation());
+            oldAtt.releaseConstraint();
+            SableCannonAttachment migrated = oldAtt.withMigratedSubLevel(
+                    destSub.getUniqueId(),
+                    newOrientation,
+                    entry.newPlotAnchor(),
+                    entry.newPlotStartPos()
+            );
+
+            mount.lb$setSableCannon(migrated);
+            mount.lb$setRunningState(true);
+
+            SableCannonRegistry.unregister(originLevel, oldAtt.getSubLevelId());
+            SableCannonRegistry.register(resultingLevel, destSub.getUniqueId(), mount);
+
+            CompoundTag userData = destSub.getUserDataTag();
+            if (userData == null) {
+                userData = new CompoundTag();
+            }
+            userData.putBoolean(SableCannonAttachment.NBT_KEY, true);
+            userData.putBoolean("Detached", false);
+            userData.putString("CannonKind", migrated.getKind().getSerializedName());
+            userData.putLong("MountPos", mount.lb$asBlockEntity().getBlockPos().asLong());
+            destSub.setUserDataTag(userData);
+
+            destSub.updateMergedMassData(1.0f);
+            SubLevelPhysicsSystem physicsSystem = SubLevelPhysicsSystem.get(resultingLevel);
+            if (physicsSystem != null) {
+                SableCannonPhysicsController.ensureConstraint(resultingLevel, physicsSystem, mount, migrated, destSub);
+                SableCannonPhysicsController.pinPose(resultingLevel, physicsSystem, mount, migrated, destSub, true);
+                destSub.updateLastPose();
+            }
+            mount.lb$syncToClients();
         }
     }
 
